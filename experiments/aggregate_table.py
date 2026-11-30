@@ -136,7 +136,8 @@ def main():
                     continue
                 with open(path) as fh:
                     res = json.load(fh)
-                gaps[m][p].append(res['gap'])
+                # run files from before 'gap' was stored only carry f_best/f_min
+                gaps[m][p].append(res['gap'] if 'gap' in res else res['f_best'] - res['f_min'])
                 successes[m][p].append(res['success'])
                 q_recovery = res.get('q_recovery')
                 if q_recovery is not None:
