@@ -16,6 +16,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import numpy as np
 import cma
+from scipy.optimize import minimize
 from cbx.dynamics import CBO
 from cbx.utils.termination import max_eval_term
 from cbx.scheduler import multiply
@@ -100,6 +101,44 @@ def run_cmaes(f, P, d, budget, seed):
     return x_best, n_evals
 
 
+class _BudgetExhausted(Exception):
+    pass
+
+
+def run_lbfgsb(f, P, d, budget, seed):
+    """Multi-start L-BFGS-B on the black-box (transformed) objective, as a
+    gradient-based local baseline. Only function values are available, so
+    gradients are scipy's default 2-point finite differences (d+1 evals per
+    gradient, all counted against the budget). Each restart starts uniformly
+    in the domain and runs to tight tolerances; restarts continue until the
+    budget is spent and the best point seen across all of them is returned.
+    No bounds, matching the (effectively unconstrained) setting of the other
+    methods.
+    """
+    low, high = P.domain
+    rng = np.random.default_rng(int(seed) + 1)
+    state = {'n': 0, 'best_f': np.inf, 'best_x': None}
+
+    def fun(x):
+        if state['n'] >= budget:
+            raise _BudgetExhausted
+        state['n'] += 1
+        v = float(np.asarray(f(x)).reshape(-1)[0])
+        if v < state['best_f']:
+            state['best_f'], state['best_x'] = v, x.copy()
+        return v
+
+    try:
+        while state['n'] < budget:
+            x0 = low + (high - low) * rng.random(d)
+            minimize(fun, x0, method='L-BFGS-B',
+                     options={'maxfun': budget, 'maxiter': 10**6,
+                              'ftol': 1e-15, 'gtol': 1e-10})
+    except _BudgetExhausted:
+        pass
+    return state['best_x'], state['n']
+
+
 def run_path(config_stem, method, problem_name, seed):
     d = RESULTS_DIR / f'{config_stem}_runs'
     d.mkdir(parents=True, exist_ok=True)
@@ -158,6 +197,10 @@ def run_one(method, problem_cfg, cfg, seed):
 
     elif method == 'cmaes':
         x_best, n_evals = run_cmaes(f, P, d, budget, seed)
+        mixed = True
+
+    elif method == 'lbfgsb':
+        x_best, n_evals = run_lbfgsb(f, P, d, budget, seed)
         mixed = True
 
     elif method in ('rotfun', 'rotnoise'):

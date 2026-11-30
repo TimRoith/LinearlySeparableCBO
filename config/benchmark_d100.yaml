@@ -29,6 +29,7 @@ methods:
   - rotnoise
   - splitdim
   - cmaes
+  - lbfgsb
 
 cbo_kwargs:
   dt: 0.03

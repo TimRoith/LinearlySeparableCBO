@@ -3,6 +3,7 @@ from numpy.typing import ArrayLike
 import cbx
 from cbx.utils.objective_handling import cbx_objective
 from typing import Union
+from scipy.optimize import minimize_scalar
 from experimentUtils import sample_quasiorthogonal_matrix
 
 def random_rotation(d):
@@ -195,8 +196,17 @@ class RastriginLikeProblem(Problem):
 
 
 def _grid_argmin_1d(f, lo, hi, n=20001):
+    """Grid search for the global basin, then a bounded 1D polish within one
+    grid cell -- the grid alone leaves f_min off by O(cell^2) per coordinate
+    (~4e-5 summed over d=100 for RastriginLike), which would show up as a
+    spurious floor / negative values in reported optimality gaps."""
     ys = np.linspace(lo, hi, n)
-    return ys[np.argmin(f(ys))] 
+    i = np.argmin(f(ys))
+    h = (hi - lo) / (n - 1)
+    a, b = max(lo, ys[i] - h), min(hi, ys[i] + h)
+    res = minimize_scalar(lambda y: float(f(y)), bounds=(a, b), method='bounded',
+                          options={'xatol': 1e-12})
+    return res.x if res.fun <= f(ys[i]) else ys[i]
  
 def banded_crosstalk(d, decay=0.4, bandwidth=3, coupling=0.3, seed=None):
     """Positive, banded, diagonally-dominant thermal-crosstalk matrix.
