@@ -21,6 +21,7 @@ METHOD_LABELS = {
     'rotnoise': r'CBO with transformed noise',
     'splitdim': r'Componentwise CBO on $\tilde{g}$',
     'cmaes': r'BIPOP-CMA-ES on $f=g \circ W$',
+    'lbfgsb': r'Multi-start L-BFGS-B on $f=g \circ W$',
 }
 
 PROBLEM_LABELS = {
